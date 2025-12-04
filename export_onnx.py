@@ -7,7 +7,6 @@ import torch
 
 from models import networks
 from models.siggraph_loader import load_eccv16, load_siggraph17
-from util import util
 
 
 def make_opt(image_size: int):
@@ -29,10 +28,12 @@ def make_opt(image_size: int):
     )
 
 
-def load_weights(model: torch.nn.Module, path: str, device: torch.device):
-    if not Path(path).is_file():
+def load_weights(model: torch.nn.Module, path: Path, device: torch.device):
+    if not path.is_file():
         raise FileNotFoundError(f"checkpoint not found: {path}")
     state = torch.load(path, map_location=device)
+    if isinstance(state, dict) and "state_dict" in state:
+        state = state["state_dict"]
     if any(k.startswith("module.") for k in state.keys()):
         state = {k.replace("module.", "", 1): v for k, v in state.items()}
     model.load_state_dict(state, strict=False)
@@ -47,6 +48,7 @@ def export(model, dummy_inputs, output_path: Path, dynamic: bool):
             "mask_B": {0: "batch", 2: "height", 3: "width"},
             "out_reg": {0: "batch", 2: "height", 3: "width"},
         }
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     torch.onnx.export(
         model,
         dummy_inputs,
@@ -77,23 +79,30 @@ def validate(output_path: Path, height: int, width: int):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Export SIGGRAPH colorization generator to ONNX")
-    parser.add_argument("--checkpoint", type=str, default="checkpoints/base/siggraph.pth", help="Path to SIGGRAPH checkpoint")
+    parser = argparse.ArgumentParser(description="Export colorization generator to ONNX")
+    parser.add_argument("--style", type=str, default="siggraph17", choices=["siggraph17", "eccv16"], help="Model style to export")
+    parser.add_argument("--weights", type=str, default=None, help="Optional path to weights (otherwise auto-download)")
     parser.add_argument("--output", type=str, default="checkpoints/base/siggraph.onnx", help="Destination ONNX file")
     parser.add_argument("--height", type=int, default=256, help="Dummy height for export")
     parser.add_argument("--width", type=int, default=256, help="Dummy width for export")
     parser.add_argument("--dynamic", action="store_true", help="Enable dynamic spatial dims")
     parser.add_argument("--validate", action="store_true", help="Run ONNXRuntime validation after export")
-    parser.add_argument("--style", type=str, default="siggraph17", choices=["siggraph17", "eccv16"], help="Colorization style to export")
     args = parser.parse_args()
 
     device = torch.device("cpu")
     opt = make_opt(max(args.height, args.width))
-    net = networks.SIGGRAPHGenerator(opt.input_nc + opt.output_nc + 1, opt.output_nc, norm_layer=networks.get_norm_layer(opt.norm), use_tanh=True, classification=opt.classification)
+    net = networks.SIGGRAPHGenerator(
+        opt.input_nc + opt.output_nc + 1,
+        opt.output_nc,
+        norm_layer=networks.get_norm_layer(opt.norm),
+        use_tanh=True,
+        classification=opt.classification,
+    )
     net.to(device)
     net.eval()
-    if Path(args.checkpoint).is_file():
-        weight_path = Path(args.checkpoint)
+
+    if args.weights and Path(args.weights).is_file():
+        weight_path = Path(args.weights)
     else:
         weight_path = load_siggraph17() if args.style == "siggraph17" else load_eccv16()
     load_weights(net, weight_path, device)

@@ -10,3 +10,4 @@ example_test/
 *.pt
 *.pth
 *.mp4
+.venv/

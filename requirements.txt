@@ -2,7 +2,6 @@ torch
 torchvision
 numpy
 pillow
-opencv-python
-scikit-image
-tqdm
+onnx
 onnxruntime
+requests
