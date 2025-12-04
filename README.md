@@ -19,33 +19,24 @@ Image colorization is inherently an ill-posed problem with multi-modal uncertain
 In IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2020.
 
 ## Prerequisites
-* [CUDA 10.1](https://developer.nvidia.com/cuda-10.1-download-archive-update2)
-* Python3
-* Pytorch >= 1.5
-* Detectron2
-* OpenCV-Python
-* Pillow/scikit-image
-* Please refer to the [env.yml](env.yml) for detail dependencies.
+* Python 3.11+
+* PyTorch 2.x + torchvision 0.17+ (CPU, CUDA, or DirectML)
+* Detectron2 (optional; used only for bbox generation)
+* OpenCV-Python, Pillow, scikit-image, tqdm
+* See [requirements.txt](requirements.txt) for a lightweight, modern list.
 
 ## Getting Started
-1. Clone this repo:
-```sh
-git clone https://github.com/ericsujw/InstColorization
-cd InstColorization
+1. Use Python 3.11+ (no venv required; global installs are fine).
+2. Install core deps (CPU):
+```bash
+pip install -r requirements.txt
 ```
-2. Install [conda](https://www.anaconda.com/).
-3. Install all the dependencies
-```sh
-conda env create --file env.yml
+3. For CUDA builds, install the matching wheel first, e.g.:
+```bash
+pip install --extra-index-url https://download.pytorch.org/whl/cu121 torch torchvision
+pip install -r requirements.txt
 ```
-4. Switch to the conda environment
-```sh
-conda activate instacolorization
-```
-5. Install other dependencies
-```sh
-sh scripts/install.sh
-```
+4. (Optional) Detectron2 for bbox prediction. Install per your CUDA/OS from https://detectron2.readthedocs.io/en/latest/tutorials/install.html then run `pip install opencv-python` if missing.
 
 ## Pretrained Model
 1. Download it from [google drive](https://drive.google.com/open?id=1Xb-DKAA9ibCVLqm8teKd1MWk6imjwTBh).
@@ -55,20 +46,38 @@ sh scripts/download_model.sh
 2. Now the pretrained models would place in [checkpoints](checkpoints).
 
 ## Instance Prediction
-Please follow the command below to predict all the bounding boxes fo the images in `example` folder.
+Please follow the command below to predict all the bounding boxes for the images in `example` folder.
 ```
 python inference_bbox.py --test_img_dir example
 ```
-All the prediction results would save in `example_bbox` folder.
+All the prediction results are saved in `example_bbox` folder.
 
-## Colorize Images
-Please follow the command below to colorize all the images in `example` foler.
+## Colorize Images (legacy)
 ```
 python test_fusion.py --name test_fusion --sample_p 1.0 --model fusion --fineSize 256 --test_img_dir example --results_img_dir results
 ```
 All the colorized results would save in `results` folder.
 
 * Note: all the images would convert into L channel to colorize in [test_fusion.py's L51](test_fusion.py#L51)
+
+## Modern Inference (single script)
+```
+python colorize.py input.jpg --style siggraph17 --output results_modern --use-bbox
+```
+- Styles: `--style siggraph17` (large) or `--style eccv16` (small).
+- Models auto-download if missing (checked in global torch cache first, then `checkpoints/base`).
+- Works on CPU/CUDA/DirectML (`--device cpu|cuda|directml`).
+- Uses fusion path when bbox npz files exist (default: `<input>_bbox/<name>.npz`).
+- Falls back to SIGGRAPH-only colorization when boxes are absent.
+- Add `--run-detectron2` to auto-run Detectron2 when available; otherwise, it will skip boxes.
+- Deterministic and float16 options: `--deterministic`, `--dtype float16` (GPU only).
+
+## ONNX Export
+Export the SIGGRAPH/ECCV generator to ONNX and optionally validate with ONNX Runtime (CPU/DML):
+```
+python export_onnx.py --style siggraph17 --output checkpoints/base/siggraph.onnx --dynamic --validate
+python export_onnx.py --style eccv16 --output checkpoints/base/eccv16.onnx --validate
+```
 
 ## Training the Model
 Please follow this [tutorial](README_TRAIN.md) to train the colorization model.

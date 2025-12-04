@@ -79,9 +79,7 @@ def rgb2xyz(rgb): # rgb from [0,1]
         # [0.212671, 0.715160, 0.072169],
         # [0.019334, 0.119193, 0.950227]])
 
-    mask = (rgb > .04045).type(torch.FloatTensor)
-    if(rgb.is_cuda):
-        mask = mask.cuda()
+    mask = (rgb > .04045).to(dtype=rgb.dtype, device=rgb.device)
 
     rgb = (((rgb+.055)/1.055)**2.4)*mask + rgb/12.92*(1-mask)
 
@@ -107,9 +105,7 @@ def xyz2rgb(xyz):
     rgb = torch.cat((r[:,None,:,:],g[:,None,:,:],b[:,None,:,:]),dim=1)
     rgb = torch.max(rgb,torch.zeros_like(rgb)) # sometimes reaches a small negative number, which causes NaNs
 
-    mask = (rgb > .0031308).type(torch.FloatTensor)
-    if(rgb.is_cuda):
-        mask = mask.cuda()
+    mask = (rgb > .0031308).to(dtype=rgb.dtype, device=rgb.device)
 
     rgb = (1.055*(rgb**(1./2.4)) - 0.055)*mask + 12.92*rgb*(1-mask)
 
@@ -120,15 +116,11 @@ def xyz2rgb(xyz):
 
 def xyz2lab(xyz):
     # 0.95047, 1., 1.08883 # white
-    sc = torch.Tensor((0.95047, 1., 1.08883))[None,:,None,None]
-    if(xyz.is_cuda):
-        sc = sc.cuda()
+    sc = torch.tensor((0.95047, 1., 1.08883), device=xyz.device, dtype=xyz.dtype)[None,:,None,None]
 
     xyz_scale = xyz/sc
 
-    mask = (xyz_scale > .008856).type(torch.FloatTensor)
-    if(xyz_scale.is_cuda):
-        mask = mask.cuda()
+    mask = (xyz_scale > .008856).to(dtype=xyz.dtype, device=xyz.device)
 
     xyz_int = xyz_scale**(1/3.)*mask + (7.787*xyz_scale + 16./116.)*(1-mask)
 
@@ -147,20 +139,14 @@ def lab2xyz(lab):
     y_int = (lab[:,0,:,:]+16.)/116.
     x_int = (lab[:,1,:,:]/500.) + y_int
     z_int = y_int - (lab[:,2,:,:]/200.)
-    if(z_int.is_cuda):
-        z_int = torch.max(torch.Tensor((0,)).cuda(), z_int)
-    else:
-        z_int = torch.max(torch.Tensor((0,)), z_int)
+    z_int = torch.max(torch.tensor((0,), device=lab.device, dtype=lab.dtype), z_int)
 
     out = torch.cat((x_int[:,None,:,:],y_int[:,None,:,:],z_int[:,None,:,:]),dim=1)
-    mask = (out > .2068966).type(torch.FloatTensor)
-    if(out.is_cuda):
-        mask = mask.cuda()
+    mask = (out > .2068966).to(dtype=out.dtype, device=out.device)
 
     out = (out**3.)*mask + (out - 16./116.)/7.787*(1-mask)
 
-    sc = torch.Tensor((0.95047, 1., 1.08883))[None,:,None,None]
-    sc = sc.to(out.device)
+    sc = torch.tensor((0.95047, 1., 1.08883), device=out.device, dtype=out.dtype)[None,:,None,None]
 
     out = out*sc
 
@@ -300,11 +286,7 @@ def decode_ind_ab(data_q, opt):
     data_b = data_q - data_a*opt.A
     data_ab = torch.cat((data_a,data_b),dim=1)
 
-    if(data_q.is_cuda):
-        type_out = torch.cuda.FloatTensor
-    else:
-        type_out = torch.FloatTensor
-    data_ab = ((data_ab.type(type_out)*opt.ab_quant) - opt.ab_max)/opt.ab_norm
+    data_ab = ((data_ab.to(device=data_q.device, dtype=data_q.dtype)*opt.ab_quant) - opt.ab_max)/opt.ab_norm
 
     return data_ab
 
@@ -326,8 +308,7 @@ def decode_mean(data_ab_quant, opt):
     #   data_ab_inf     Nx2xHxW \in [-1,1]
 
     (N,Q,H,W) = data_ab_quant.shape
-    a_range = torch.range(-opt.ab_max, opt.ab_max, step=opt.ab_quant).to(data_ab_quant.device)[None,:,None,None]
-    a_range = a_range.type(data_ab_quant.type())
+    a_range = torch.arange(-opt.ab_max, opt.ab_max + 1e-5, step=opt.ab_quant, device=data_ab_quant.device, dtype=data_ab_quant.dtype)[None,:,None,None]
 
     # reshape to AB space
     data_ab_quant = data_ab_quant.view((N,int(opt.A),int(opt.A),H,W))

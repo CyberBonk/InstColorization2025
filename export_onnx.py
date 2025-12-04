@@ -1,0 +1,111 @@
+import argparse
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import torch
+
+from models import networks
+from models.siggraph_loader import load_eccv16, load_siggraph17
+from util import util
+
+
+def make_opt(image_size: int):
+    return SimpleNamespace(
+        ab_norm=110.0,
+        ab_max=110.0,
+        ab_quant=10.0,
+        l_norm=100.0,
+        l_cent=50.0,
+        mask_cent=0.5,
+        sample_p=1.0,
+        sample_Ps=[1, 2, 3, 4, 5, 6, 7, 8, 9],
+        input_nc=1,
+        output_nc=2,
+        ngf=64,
+        norm="batch",
+        classification=False,
+        fineSize=image_size,
+    )
+
+
+def load_weights(model: torch.nn.Module, path: str, device: torch.device):
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"checkpoint not found: {path}")
+    state = torch.load(path, map_location=device)
+    if any(k.startswith("module.") for k in state.keys()):
+        state = {k.replace("module.", "", 1): v for k, v in state.items()}
+    model.load_state_dict(state, strict=False)
+
+
+def export(model, dummy_inputs, output_path: Path, dynamic: bool):
+    dynamic_axes = None
+    if dynamic:
+        dynamic_axes = {
+            "input_A": {0: "batch", 2: "height", 3: "width"},
+            "input_B": {0: "batch", 2: "height", 3: "width"},
+            "mask_B": {0: "batch", 2: "height", 3: "width"},
+            "out_reg": {0: "batch", 2: "height", 3: "width"},
+        }
+    torch.onnx.export(
+        model,
+        dummy_inputs,
+        output_path.as_posix(),
+        input_names=["input_A", "input_B", "mask_B"],
+        output_names=["out_reg"],
+        opset_version=17,
+        dynamic_axes=dynamic_axes,
+    )
+    print(f"Saved ONNX model to {output_path}")
+
+
+def validate(output_path: Path, height: int, width: int):
+    try:
+        import onnxruntime as ort
+    except Exception as e:
+        print(f"[warn] onnxruntime not available, skipping validation: {e}")
+        return
+    providers = ["CPUExecutionProvider"]
+    if "DmlExecutionProvider" in ort.get_available_providers():
+        providers.insert(0, "DmlExecutionProvider")
+    session = ort.InferenceSession(output_path.as_posix(), providers=providers)
+    dummy = np.random.rand(1, 1, height, width).astype(np.float32)
+    mask = np.zeros_like(dummy)
+    hint = np.zeros((1, 2, height, width), dtype=np.float32)
+    outputs = session.run(None, {"input_A": dummy, "input_B": hint, "mask_B": mask})
+    print(f"ONNXRuntime providers: {providers}; output shape: {outputs[0].shape}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Export SIGGRAPH colorization generator to ONNX")
+    parser.add_argument("--checkpoint", type=str, default="checkpoints/base/siggraph.pth", help="Path to SIGGRAPH checkpoint")
+    parser.add_argument("--output", type=str, default="checkpoints/base/siggraph.onnx", help="Destination ONNX file")
+    parser.add_argument("--height", type=int, default=256, help="Dummy height for export")
+    parser.add_argument("--width", type=int, default=256, help="Dummy width for export")
+    parser.add_argument("--dynamic", action="store_true", help="Enable dynamic spatial dims")
+    parser.add_argument("--validate", action="store_true", help="Run ONNXRuntime validation after export")
+    parser.add_argument("--style", type=str, default="siggraph17", choices=["siggraph17", "eccv16"], help="Colorization style to export")
+    args = parser.parse_args()
+
+    device = torch.device("cpu")
+    opt = make_opt(max(args.height, args.width))
+    net = networks.SIGGRAPHGenerator(opt.input_nc + opt.output_nc + 1, opt.output_nc, norm_layer=networks.get_norm_layer(opt.norm), use_tanh=True, classification=opt.classification)
+    net.to(device)
+    net.eval()
+    if Path(args.checkpoint).is_file():
+        weight_path = Path(args.checkpoint)
+    else:
+        weight_path = load_siggraph17() if args.style == "siggraph17" else load_eccv16()
+    load_weights(net, weight_path, device)
+
+    input_A = torch.randn(1, opt.input_nc, args.height, args.width, device=device)
+    input_B = torch.zeros(1, opt.output_nc, args.height, args.width, device=device)
+    mask_B = torch.zeros(1, 1, args.height, args.width, device=device)
+
+    export(net, (input_A, input_B, mask_B), Path(args.output), args.dynamic)
+    if args.validate:
+        validate(Path(args.output), args.height, args.width)
+
+
+if __name__ == "__main__":
+    main()

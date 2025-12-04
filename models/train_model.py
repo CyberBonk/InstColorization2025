@@ -121,15 +121,15 @@ class TrainModel(BaseModel):
         self.forward()
         self.optimizer_G.zero_grad()
         if self.opt.stage == 'full' or self.opt.stage == 'instance':
-            self.loss_L1 = torch.mean(self.criterionL1(self.fake_B_reg.type(torch.cuda.FloatTensor),
-                                                        self.real_B.type(torch.cuda.FloatTensor)))
-            self.loss_G = 10 * torch.mean(self.criterionL1(self.fake_B_reg.type(torch.cuda.FloatTensor),
-                                                        self.real_B.type(torch.cuda.FloatTensor)))
+            self.loss_L1 = torch.mean(self.criterionL1(self.fake_B_reg.to(self.device),
+                                                        self.real_B.to(self.device)))
+            self.loss_G = 10 * torch.mean(self.criterionL1(self.fake_B_reg.to(self.device),
+                                                        self.real_B.to(self.device)))
         elif self.opt.stage == 'fusion':
-            self.loss_L1 = torch.mean(self.criterionL1(self.fake_B_reg.type(torch.cuda.FloatTensor),
-                                                        self.full_real_B.type(torch.cuda.FloatTensor)))
-            self.loss_G = 10 * torch.mean(self.criterionL1(self.fake_B_reg.type(torch.cuda.FloatTensor),
-                                                        self.full_real_B.type(torch.cuda.FloatTensor)))
+            self.loss_L1 = torch.mean(self.criterionL1(self.fake_B_reg.to(self.device),
+                                                        self.full_real_B.to(self.device)))
+            self.loss_G = 10 * torch.mean(self.criterionL1(self.fake_B_reg.to(self.device),
+                                                        self.full_real_B.to(self.device)))
         else:
             print('Error! Wrong stage selection!')
             exit()
@@ -140,25 +140,25 @@ class TrainModel(BaseModel):
         from collections import OrderedDict
         visual_ret = OrderedDict()
         if self.opt.stage == 'full' or self.opt.stage == 'instance':
-            visual_ret['gray'] = util.lab2rgb(torch.cat((self.real_A.type(torch.cuda.FloatTensor), torch.zeros_like(self.real_B).type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['real'] = util.lab2rgb(torch.cat((self.real_A.type(torch.cuda.FloatTensor), self.real_B.type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['fake_reg'] = util.lab2rgb(torch.cat((self.real_A.type(torch.cuda.FloatTensor), self.fake_B_reg.type(torch.cuda.FloatTensor)), dim=1), self.opt)
+            visual_ret['gray'] = util.lab2rgb(torch.cat((self.real_A.to(self.device), torch.zeros_like(self.real_B).to(self.device)), dim=1), self.opt)
+            visual_ret['real'] = util.lab2rgb(torch.cat((self.real_A.to(self.device), self.real_B.to(self.device)), dim=1), self.opt)
+            visual_ret['fake_reg'] = util.lab2rgb(torch.cat((self.real_A.to(self.device), self.fake_B_reg.to(self.device)), dim=1), self.opt)
 
-            visual_ret['hint'] = util.lab2rgb(torch.cat((self.real_A.type(torch.cuda.FloatTensor), self.hint_B.type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['real_ab'] = util.lab2rgb(torch.cat((torch.zeros_like(self.real_A.type(torch.cuda.FloatTensor)), self.real_B.type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['fake_ab_reg'] = util.lab2rgb(torch.cat((torch.zeros_like(self.real_A.type(torch.cuda.FloatTensor)), self.fake_B_reg.type(torch.cuda.FloatTensor)), dim=1), self.opt)
+            visual_ret['hint'] = util.lab2rgb(torch.cat((self.real_A.to(self.device), self.hint_B.to(self.device)), dim=1), self.opt)
+            visual_ret['real_ab'] = util.lab2rgb(torch.cat((torch.zeros_like(self.real_A).to(self.device), self.real_B.to(self.device)), dim=1), self.opt)
+            visual_ret['fake_ab_reg'] = util.lab2rgb(torch.cat((torch.zeros_like(self.real_A).to(self.device), self.fake_B_reg.to(self.device)), dim=1), self.opt)
             
         elif self.opt.stage == 'fusion':
-            visual_ret['gray'] = util.lab2rgb(torch.cat((self.full_real_A.type(torch.cuda.FloatTensor), torch.zeros_like(self.full_real_B).type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['real'] = util.lab2rgb(torch.cat((self.full_real_A.type(torch.cuda.FloatTensor), self.full_real_B.type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['comp_reg'] = util.lab2rgb(torch.cat((self.full_real_A.type(torch.cuda.FloatTensor), self.comp_B_reg.type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['fake_reg'] = util.lab2rgb(torch.cat((self.full_real_A.type(torch.cuda.FloatTensor), self.fake_B_reg.type(torch.cuda.FloatTensor)), dim=1), self.opt)
+            visual_ret['gray'] = util.lab2rgb(torch.cat((self.full_real_A.to(self.device), torch.zeros_like(self.full_real_B).to(self.device)), dim=1), self.opt)
+            visual_ret['real'] = util.lab2rgb(torch.cat((self.full_real_A.to(self.device), self.full_real_B.to(self.device)), dim=1), self.opt)
+            visual_ret['comp_reg'] = util.lab2rgb(torch.cat((self.full_real_A.to(self.device), self.comp_B_reg.to(self.device)), dim=1), self.opt)
+            visual_ret['fake_reg'] = util.lab2rgb(torch.cat((self.full_real_A.to(self.device), self.fake_B_reg.to(self.device)), dim=1), self.opt)
 
-            self.instance_mask = torch.nn.functional.interpolate(torch.zeros([1, 1, 176, 176]), size=visual_ret['gray'].shape[2:], mode='bilinear').type(torch.cuda.FloatTensor)
+            self.instance_mask = torch.nn.functional.interpolate(torch.zeros([1, 1, 176, 176], device=self.device), size=visual_ret['gray'].shape[2:], mode='bilinear')
             visual_ret['box_mask'] = torch.cat((self.instance_mask, self.instance_mask, self.instance_mask), 1)
-            visual_ret['real_ab'] = util.lab2rgb(torch.cat((torch.zeros_like(self.full_real_A.type(torch.cuda.FloatTensor)), self.full_real_B.type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['comp_ab_reg'] = util.lab2rgb(torch.cat((torch.zeros_like(self.full_real_A.type(torch.cuda.FloatTensor)), self.comp_B_reg.type(torch.cuda.FloatTensor)), dim=1), self.opt)
-            visual_ret['fake_ab_reg'] = util.lab2rgb(torch.cat((torch.zeros_like(self.full_real_A.type(torch.cuda.FloatTensor)), self.fake_B_reg.type(torch.cuda.FloatTensor)), dim=1), self.opt)
+            visual_ret['real_ab'] = util.lab2rgb(torch.cat((torch.zeros_like(self.full_real_A).to(self.device), self.full_real_B.to(self.device)), dim=1), self.opt)
+            visual_ret['comp_ab_reg'] = util.lab2rgb(torch.cat((torch.zeros_like(self.full_real_A).to(self.device), self.comp_B_reg.to(self.device)), dim=1), self.opt)
+            visual_ret['fake_ab_reg'] = util.lab2rgb(torch.cat((torch.zeros_like(self.full_real_A).to(self.device), self.fake_B_reg.to(self.device)), dim=1), self.opt)
         else:
             print('Error! Wrong stage selection!')
             exit()

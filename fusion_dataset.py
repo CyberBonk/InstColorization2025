@@ -6,6 +6,7 @@ import numpy as np
 import torch
 import torch.utils.data as Data
 import torchvision.transforms as transforms
+from torchvision.transforms import InterpolationMode
 
 from image_util import *
 
@@ -16,7 +17,7 @@ class Fusion_Testing_Dataset(Data.Dataset):
         self.IMAGE_DIR = opt.test_img_dir
         self.IMAGE_ID_LIST = [f for f in listdir(self.IMAGE_DIR) if isfile(join(self.IMAGE_DIR, f))]
 
-        self.transforms = transforms.Compose([transforms.Resize((opt.fineSize, opt.fineSize), interpolation=2),
+        self.transforms = transforms.Compose([transforms.Resize((opt.fineSize, opt.fineSize), interpolation=InterpolationMode.BILINEAR),
                                               transforms.ToTensor()])
         self.final_size = opt.fineSize
         self.box_num = box_num
@@ -24,7 +25,10 @@ class Fusion_Testing_Dataset(Data.Dataset):
     def __getitem__(self, index):
         pred_info_path = join(self.PRED_BBOX_DIR, self.IMAGE_ID_LIST[index].split('.')[0] + '.npz')
         output_image_path = join(self.IMAGE_DIR, self.IMAGE_ID_LIST[index])
-        pred_bbox = gen_maskrcnn_bbox_fromPred(pred_info_path, self.box_num)
+        if isfile(pred_info_path):
+            pred_bbox = gen_maskrcnn_bbox_fromPred(pred_info_path, self.box_num)
+        else:
+            pred_bbox = np.zeros((0, 4), dtype=np.int32)
 
         img_list = []
         pil_img = read_to_pil(output_image_path)
@@ -67,7 +71,7 @@ class Training_Full_Dataset(Data.Dataset):
     '''
     def __init__(self, opt):
         self.IMAGE_DIR = opt.train_img_dir
-        self.transforms = transforms.Compose([transforms.Resize((opt.fineSize, opt.fineSize), interpolation=2),
+        self.transforms = transforms.Compose([transforms.Resize((opt.fineSize, opt.fineSize), interpolation=InterpolationMode.BILINEAR),
                                               transforms.ToTensor()])
         self.IMAGE_ID_LIST = [f for f in listdir(self.IMAGE_DIR) if isfile(join(self.IMAGE_DIR, f))]
 
@@ -98,7 +102,7 @@ class Training_Instance_Dataset(Data.Dataset):
         self.IMAGE_DIR = opt.train_img_dir
         self.IMAGE_ID_LIST = [f for f in listdir(self.IMAGE_DIR) if isfile(join(self.IMAGE_DIR, f))]
         self.transforms = transforms.Compose([
-            transforms.Resize((opt.fineSize, opt.fineSize), interpolation=2),
+            transforms.Resize((opt.fineSize, opt.fineSize), interpolation=InterpolationMode.BILINEAR),
             transforms.ToTensor()
         ])
     
@@ -136,7 +140,7 @@ class Training_Fusion_Dataset(Data.Dataset):
         self.IMAGE_DIR = opt.train_img_dir
         self.IMAGE_ID_LIST = [f for f in listdir(self.IMAGE_DIR) if isfile(join(self.IMAGE_DIR, f))]
 
-        self.transforms = transforms.Compose([transforms.Resize((opt.fineSize, opt.fineSize), interpolation=2),
+        self.transforms = transforms.Compose([transforms.Resize((opt.fineSize, opt.fineSize), interpolation=InterpolationMode.BILINEAR),
                                               transforms.ToTensor()])
         self.final_size = opt.fineSize
         self.box_num = box_num

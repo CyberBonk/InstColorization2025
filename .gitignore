@@ -1,0 +1,12 @@
+__pycache__/
+.idea/
+.vscode/
+results_*/
+example_test/
+*.jpg
+*.png
+*.npz
+*.onnx
+*.pt
+*.pth
+*.mp4

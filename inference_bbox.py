@@ -1,29 +1,33 @@
 from os.path import join, isfile, isdir
 from os import listdir
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 from argparse import ArgumentParser
 
-import detectron2
-from detectron2.utils.logger import setup_logger
-setup_logger()
+try:
+    import detectron2  # noqa: F401
+    from detectron2.utils.logger import setup_logger
+    setup_logger()
+    # import some common detectron2 utilities
+    from detectron2 import model_zoo
+    from detectron2.engine import DefaultPredictor
+    from detectron2.config import get_cfg
+    DETECTRON_AVAILABLE = True
+except Exception as e:
+    print(f"[warn] Detectron2 not available: {e}")
+    DETECTRON_AVAILABLE = False
 
 import numpy as np
 import cv2
 
-# import some common detectron2 utilities
-from detectron2 import model_zoo
-from detectron2.engine import DefaultPredictor
-from detectron2.config import get_cfg
-
 import torch
 from tqdm import tqdm
 
-cfg = get_cfg()
-cfg.merge_from_file(model_zoo.get_config_file("COCO-InstanceSegmentation/mask_rcnn_X_101_32x8d_FPN_3x.yaml"))
-cfg.MODEL.ROI_HEADS.SCORE_THRESH_TEST = 0.7
-cfg.MODEL.WEIGHTS = model_zoo.get_checkpoint_url("COCO-InstanceSegmentation/mask_rcnn_X_101_32x8d_FPN_3x.yaml")
-predictor = DefaultPredictor(cfg)
+if DETECTRON_AVAILABLE:
+    cfg = get_cfg()
+    cfg.merge_from_file(model_zoo.get_config_file("COCO-InstanceSegmentation/mask_rcnn_X_101_32x8d_FPN_3x.yaml"))
+    cfg.MODEL.ROI_HEADS.SCORE_THRESH_TEST = 0.7
+    cfg.MODEL.WEIGHTS = model_zoo.get_checkpoint_url("COCO-InstanceSegmentation/mask_rcnn_X_101_32x8d_FPN_3x.yaml")
+    predictor = DefaultPredictor(cfg)
 
 parser = ArgumentParser()
 parser.add_argument("--test_img_dir", type=str, default='example', help='testing images folder')
@@ -36,6 +40,9 @@ output_npz_dir = "{0}_bbox".format(input_dir)
 if os.path.isdir(output_npz_dir) is False:
     print('Create path: {0}'.format(output_npz_dir))
     os.makedirs(output_npz_dir)
+
+if not DETECTRON_AVAILABLE:
+    raise SystemExit("Detectron2 is required for bbox inference. Install detectron2 or use colorize.py with --run-detectron2 (optional) for automatic handling.")
 
 for image_path in tqdm(image_list):
     img = cv2.imread(join(input_dir, image_path))
