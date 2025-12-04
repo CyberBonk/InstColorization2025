@@ -83,8 +83,14 @@ def load_weights(model: torch.nn.Module, path: str, device: torch.device):
     model_state = model.state_dict()
     for k, v in state.items():
         key = k.replace("module.", "", 1) if k.startswith("module.") else k
-        if key in model_state and model_state[key].shape == v.shape:
+        if key not in model_state:
+            continue
+        target_shape = model_state[key].shape
+        if v.shape == target_shape:
             cleaned[key] = v
+        elif v.ndim == 4 and v.shape[0] == target_shape[0] and v.shape[1] == 1 and target_shape[1] > 1:
+            # Adapt first conv weights (e.g., pretrained 1-channel to multi-channel input)
+            cleaned[key] = v.repeat(1, target_shape[1], 1, 1) / float(target_shape[1])
     missing, unexpected = model.load_state_dict(cleaned, strict=False)
     if missing:
         print(f"[warn] missing keys in {path}: {missing}")

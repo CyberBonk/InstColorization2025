@@ -34,9 +34,18 @@ def load_weights(model: torch.nn.Module, path: Path, device: torch.device):
     state = torch.load(path, map_location=device)
     if isinstance(state, dict) and "state_dict" in state:
         state = state["state_dict"]
-    if any(k.startswith("module.") for k in state.keys()):
-        state = {k.replace("module.", "", 1): v for k, v in state.items()}
-    model.load_state_dict(state, strict=False)
+    cleaned = {}
+    model_state = model.state_dict()
+    for k, v in state.items():
+        key = k.replace("module.", "", 1) if k.startswith("module.") else k
+        if key not in model_state:
+            continue
+        target_shape = model_state[key].shape
+        if v.shape == target_shape:
+            cleaned[key] = v
+        elif v.ndim == 4 and v.shape[0] == target_shape[0] and v.shape[1] == 1 and target_shape[1] > 1:
+            cleaned[key] = v.repeat(1, target_shape[1], 1, 1) / float(target_shape[1])
+    model.load_state_dict(cleaned, strict=False)
 
 
 def export(model, dummy_inputs, output_path: Path, dynamic: bool):
