@@ -23,7 +23,14 @@ if __name__ == '__main__':
     else:
         print('Error! Wrong stage selection!')
         exit()
-    dataset_loader = torch.utils.data.DataLoader(dataset, batch_size=opt.batch_size, shuffle=True, num_workers=8)
+    pin_memory = len(opt.gpu_ids) > 0 and torch.cuda.is_available()
+    dataset_loader = torch.utils.data.DataLoader(
+        dataset,
+        batch_size=opt.batch_size,
+        shuffle=True,
+        num_workers=opt.nThreads,
+        pin_memory=pin_memory,
+    )
 
     dataset_size = len(dataset)
     print('#training images = %d' % dataset_size)
@@ -66,6 +73,7 @@ if __name__ == '__main__':
 
                 if total_steps % opt.print_freq == 0:
                     losses = model.get_current_losses()
+                    visualizer.print_current_losses(epoch, epoch_iter, losses, 0.0, 0.0)
                     if opt.display_id > 0:
                         visualizer.plot_current_losses(epoch, float(epoch_iter) / dataset_size, opt, losses)
 
@@ -103,6 +111,7 @@ if __name__ == '__main__':
 
                 if total_steps % opt.print_freq == 0:
                     losses = model.get_current_losses()
+                    visualizer.print_current_losses(epoch, epoch_iter, losses, 0.0, 0.0)
                     if opt.display_id > 0:
                         visualizer.plot_current_losses(epoch, float(epoch_iter) / dataset_size, opt, losses)
             if epoch % opt.save_epoch_freq == 0:
