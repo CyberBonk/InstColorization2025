@@ -7,6 +7,8 @@ from typing import List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 import torch
+import torch.nn.functional as F
+from skimage import color as skcolor
 from torchvision import transforms
 from torchvision.transforms import InterpolationMode
 
@@ -141,6 +143,19 @@ def run_siggraph(net: torch.nn.Module, img_lab: dict, opt, device, dtype):
     return out_reg
 
 
+def save_fullres_lab(orig_path: Path, ab_small: torch.Tensor, opt, out_path: Path) -> None:
+    with Image.open(orig_path) as im:
+        rgb_full = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
+    height, width = rgb_full.shape[:2]
+    l_full = skcolor.rgb2lab(rgb_full)[:, :, 0]
+    ab_full = F.interpolate(
+        ab_small.float(), size=(height, width), mode="bicubic", align_corners=False
+    )[0].detach().cpu().numpy() * opt.ab_norm
+    lab = np.stack([l_full, ab_full[0], ab_full[1]], axis=2).astype(np.float32)
+    rgb = np.clip(skcolor.lab2rgb(lab), 0.0, 1.0)
+    Image.fromarray((rgb * 255.0).round().astype(np.uint8)).save(out_path)
+
+
 def run_fusion(
     net_instance,
     net_fusion,
@@ -205,13 +220,13 @@ def main():
     net_siggraph = networks.SIGGRAPHGenerator(opt.input_nc + opt.output_nc + 1, opt.output_nc, norm_layer=networks.get_norm_layer(opt.norm), use_tanh=True, classification=opt.classification)
     net_siggraph.to(device=device, dtype=dtype)
     net_siggraph.eval()
-    if args.style == "siggraph17":
-        weight_path = load_siggraph17()
-    else:
-        weight_path = load_eccv16()
-    # allow manual override if provided
     manual_path = Path(args.base_checkpoint)
-    chosen_path = manual_path if manual_path.is_file() else weight_path
+    if manual_path.is_file():
+        chosen_path = manual_path
+    elif args.style == "siggraph17":
+        chosen_path = load_siggraph17()
+    else:
+        chosen_path = load_eccv16()
     load_weights(net_siggraph, chosen_path, device)
 
     net_instance = None
@@ -266,16 +281,13 @@ def main():
 
             with torch.inference_mode():
                 full_A, fake_B = run_fusion(net_instance, net_fusion, full_lab, crop_lab, box_info, device, dtype)
-                out_rgb = util.lab2rgb(torch.cat((full_A, fake_B), dim=1), opt)
+                out_ab = fake_B
         else:
             with torch.inference_mode():
-                out_reg = run_siggraph(net_siggraph, full_lab, opt, device, dtype)
-                out_rgb = util.lab2rgb(torch.cat((full_lab["A"].to(device, dtype), out_reg), dim=1), opt)
+                out_ab = run_siggraph(net_siggraph, full_lab, opt, device, dtype)
 
-        out_np = torch.clamp(out_rgb, 0.0, 1.0).cpu().numpy()[0].transpose(1, 2, 0)
-        out_img = Image.fromarray((out_np * 255).astype(np.uint8))
         out_file = out_dir / f"{img_path.stem}.png"
-        out_img.save(out_file)
+        save_fullres_lab(img_path, out_ab, opt, out_file)
         print(f"Saved {out_file}")
 
 
